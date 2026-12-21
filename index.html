@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f17" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Gastos Widget</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --border: #243044;
+      --text: #f3f6fb;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --warn: #f59e0b;
+      --info: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .status-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .card .label { font-size: 12px; color: var(--muted); }
+    .card .value { font-size: clamp(20px, 3.6vw, 32px); font-weight: 800; margin-top: 4px; }
+    .card .sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .chart-box {
+      flex: 1;
+      min-height: 130px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+    }
+    .chart-title { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    canvas { width: 100%; height: 100%; flex: 1; display: block; }
+    .feedback {
+      font-size: 13px;
+      color: var(--info);
+      min-height: 20px;
+      padding: 0 4px;
+    }
+    .composer {
+      display: grid;
+      grid-template-columns: 74px 1fr auto;
+      gap: 10px;
+      align-items: stretch;
+    }
+    button {
+      border: 0;
+      border-radius: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mic-btn {
+      background: var(--accent);
+      color: #052e16;
+      font-size: 26px;
+      min-height: 64px;
+    }
+    .mic-btn.recording { background: #ef4444; color: #fff; }
+    input {
+      width: 100%;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      font-size: 16px;
+    }
+    .send-btn {
+      background: #2563eb;
+      color: #fff;
+      padding: 0 18px;
+      font-size: 15px;
+    }
+    .sync-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <span id="connStatus" class="status-pill">Verificando...</span>
+      <span id="queueInfo" style="margin-left:8px;">Fila: 0</span>
+    </div>
+    <button id="syncBtn" class="sync-btn" type="button">Sincronizar</button>
+  </div>
+
+  <section class="cards">
+    <div class="card">
+      <div class="label">Total Geral (Mês)</div>
+      <div id="totalVal" class="value">R$ 0,00</div>
+      <div class="sub">Casa + Extras (incl. 1/10 Drone)</div>
+    </div>
+    <div class="card">
+      <div class="label">Casa (Rotina)</div>
+      <div id="casaVal" class="value">R$ 0,00</div>
+      <div class="sub">Mercado, combustível, dia a dia</div>
+    </div>
+    <div class="card">
+      <div class="label">Gastos Extras</div>
+      <div id="extraVal" class="value">R$ 0,00</div>
+      <div class="sub">Passaporte, doação, Natal, mochila, drone</div>
+    </div>
+  </section>
+
+  <section class="chart-box">
+    <div class="chart-title">Gasto por dia (Dezembro 2026)</div>
+    <canvas id="dailyChart"></canvas>
+  </section>
+
+  <div id="feedback" class="feedback"></div>
+
+  <form id="form" class="composer">
+    <button id="micBtn" class="mic-btn" type="button" title="Falar gasto">🎤</button>
+    <input id="textInput" type="text" placeholder="Ex.: 45 no débito mercado ou 120 pix natal" autocomplete="off" />
+    <button class="send-btn" type="submit">Lançar</button>
+  </form>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxa1ZbgWuJazl5nAtqXvOyXhNXLmrmyM0O3c0uxebHSgUQCr4ffgVd9pjjpDtd699zt/exec';
+    const STORAGE_ITEMS = 'gastos_cache_items_v1';
+    const STORAGE_QUEUE = 'gastos_offline_queue_v1';
+    const DRONE_PARCELA_MENSAL = 4019;
+
+    const EXTRA_KEYWORDS = ['natal', 'presente', 'amigo secreto', 'amigo oculto', 'passaporte', 'doacao', 'doação', 'velorio', 'velório', 'mochila', 'drone'];
+
+    const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const getItems = () => JSON.parse(localStorage.getItem(STORAGE_ITEMS) || '[]');
+    const setItems = (arr) => localStorage.setItem(STORAGE_ITEMS, JSON.stringify(arr));
+    const getQueue = () => JSON.parse(localStorage.getItem(STORAGE_QUEUE) || '[]');
+    const setQueue = (arr) => localStorage.setItem(STORAGE_QUEUE, JSON.stringify(arr));
+
+    function classifyItem(item) {
+      const txt = `${item.produto || ''} ${item.categoria || ''}`.toLowerCase();
+      return EXTRA_KEYWORDS.some((k) => txt.includes(k)) ? 'extra' : 'casa';
+    }
+
+    function parseSpeechOrText(raw) {
+      const text = raw.trim();
+      const numMatch = text.match(/(\d+(?:[.,]\d{1,2})?)/);
+      const valorTotal = numMatch ? parseFloat(numMatch[1].replace(',', '.')) : 0;
+      const lower = text.toLowerCase();
+      let pagamento = 'Débito';
+      if (lower.includes('pix')) pagamento = 'Pix';
+      else if (lower.includes('crédito') || lower.includes('credito')) pagamento = 'Crédito';
+      else if (lower.includes('dinheiro')) pagamento = 'Dinheiro';
+
+      const parcelaMatch = lower.match(/(\d+)\s*x/);
+      const parcelas = parcelaMatch ? parseInt(parcelaMatch[1], 10) : 1;
+
+      const produto = text
+        .replace(/r\$\s*/gi, '')
+        .replace(/(\d+(?:[.,]\d{1,2})?)/, '')
+        .replace(/\b(no|na|em|pix|debito|débito|credito|crédito|dinheiro|reais|real|\d+x)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || 'Lançamento rápido';
+
+      const isExtra = EXTRA_KEYWORDS.some((k) => produto.toLowerCase().includes(k));
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const data = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+      return {
+        data,
+        produto: produto.charAt(0).toUpperCase() + produto.slice(1),
+        categoria: isExtra ? 'Extra' : 'Casa',
+        pagamento,
+        valorTotal,
+        parcelas,
+        valorMensal: parcelas > 0 ? valorTotal / parcelas : valorTotal
+      };
+    }
+
+    function render() {
+      const queue = getQueue();
+      const all = [...getItems(), ...queue];
+
+      let casa = 0;
+      let extra = DRONE_PARCELA_MENSAL;
+      const byDay = Array(31).fill(0);
+
+      for (const it of all) {
+        const val = Number(it.valorMensal ?? it.valorTotal ?? 0);
+        if (classifyItem(it) === 'extra') extra += val;
+        else casa += val;
+
+        const m = String(it.data || '').match(/^(\d{1,2})\//);
+        if (m) {
+          const day = Math.min(31, Math.max(1, parseInt(m[1], 10)));
+          byDay[day - 1] += val;
+        }
+      }
+
+      document.getElementById('casaVal').textContent = fmtBRL(casa);
+      document.getElementById('extraVal').textContent = fmtBRL(extra);
+      document.getElementById('totalVal').textContent = fmtBRL(casa + extra);
+      document.getElementById('queueInfo').textContent = `Fila: ${queue.length}`;
+
+      const online = navigator.onLine;
+      const pill = document.getElementById('connStatus');
+      pill.textContent = online ? 'Online' : 'Offline (fila local)';
+      pill.style.borderColor = online ? '#22c55e' : '#f59e0b';
+
+      drawChart(byDay);
+    }
+
+    function drawChart(byDay) {
+      const canvas = document.getElementById('dailyChart');
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const max = Math.max(...byDay, 1);
+      const gap = 3;
+      const barW = Math.max(4, (w - gap * (byDay.length - 1)) / byDay.length);
+
+      byDay.forEach((v, i) => {
+        const bh = (v / max) * (h - 22);
+        const x = i * (barW + gap);
+        const y = h - 16 - bh;
+        ctx.fillStyle = v > 0 ? '#38bdf8' : '#1e293b';
+        ctx.fillRect(x, y, barW, Math.max(2, bh));
+        if ((i + 1) % 5 === 0 || i === 0) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '10px system-ui';
+          ctx.fillText(String(i + 1), x, h - 3);
+        }
+      });
+    }
+
+    async function fetchRemote() {
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch(API_URL, { cache: 'no-store' });
+        const data = await res.json();
+        if (Array.isArray(data.items)) {
+          setItems(data.items);
+          render();
+        }
+      } catch (_) {}
+    }
+
+    async function syncQueue() {
+      const queue = getQueue();
+      if (!queue.length || !navigator.onLine) return;
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: queue })
+        });
+        setQueue([]);
+        document.getElementById('feedback').textContent = `Sincronizado ${queue.length} lançamento(s) com o Google Sheets.`;
+        setTimeout(fetchRemote, 1200);
+        render();
+      } catch (_) {
+        document.getElementById('feedback').textContent = 'Falha ao sincronizar; itens mantidos na fila offline.';
+      }
+    }
+
+    function addExpense(rawText) {
+      if (!rawText.trim()) return;
+      const item = parseSpeechOrText(rawText);
+      const queue = getQueue();
+      queue.push(item);
+      setQueue(queue);
+      render();
+      document.getElementById('feedback').textContent = navigator.onLine
+        ? `Registrado: ${item.produto} (${fmtBRL(item.valorTotal)} - ${item.pagamento}). Enviando...`
+        : `Offline: ${item.produto} (${fmtBRL(item.valorTotal)}) salvo na fila para enviar depois.`;
+      syncQueue();
+    }
+
+    document.getElementById('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('textInput');
+      addExpense(input.value);
+      input.value = '';
+    });
+
+    document.getElementById('syncBtn').addEventListener('click', syncQueue);
+    window.addEventListener('online', () => { render(); syncQueue(); });
+    window.addEventListener('offline', render);
+    window.addEventListener('resize', render);
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById('micBtn');
+    if (SpeechRecognition) {
+      const rec = new SpeechRecognition();
+      rec.lang = 'pt-BR';
+      micBtn.addEventListener('click', () => {
+        micBtn.classList.add('recording');
+        rec.start();
+      });
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        document.getElementById('textInput').value = transcript;
+        addExpense(transcript);
+      };
+      rec.onend = () => micBtn.classList.remove('recording');
+    } else {
+      micBtn.addEventListener('click', () => {
+        document.getElementById('feedback').textContent = 'Reconhecimento de voz não suportado neste navegador; use o campo de texto.';
+      });
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    render();
+    fetchRemote();
+    syncQueue();
+  </script>
+</body>
+</html>
