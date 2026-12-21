@@ -26,15 +26,15 @@
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 14px;
+      gap: 10px;
+      padding: 12px;
     }
     .topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
+      font-size: 12px;
       color: var(--muted);
     }
     .status-pill {
@@ -47,70 +47,77 @@
     }
     .cards {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 520px) and (orientation: portrait) {
+      .cards { grid-template-columns: 1fr; }
     }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px;
+      border-radius: 14px;
+      padding: 12px;
+      min-width: 0;
     }
-    .card .label { font-size: 12px; color: var(--muted); }
-    .card .value { font-size: clamp(20px, 3.6vw, 32px); font-weight: 800; margin-top: 4px; }
-    .card .sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .card .label { font-size: 11px; color: var(--muted); }
+    .card .value {
+      font-size: clamp(17px, 4.2vw, 28px);
+      font-weight: 800;
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card .sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .chart-box {
-      flex: 1;
-      min-height: 130px;
+      height: 220px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 14px;
       padding: 12px;
       display: flex;
       flex-direction: column;
     }
-    .chart-title { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-    canvas { width: 100%; height: 100%; flex: 1; display: block; }
+    @media (orientation: landscape) {
+      .chart-box { flex: 1; height: auto; min-height: 120px; }
+    }
+    .chart-title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    canvas { width: 100%; height: 175px; display: block; }
     .feedback {
-      font-size: 13px;
+      font-size: 12px;
       color: var(--info);
-      min-height: 20px;
-      padding: 0 4px;
+      min-height: 18px;
+      padding: 0 2px;
     }
     .composer {
       display: grid;
-      grid-template-columns: 74px 1fr auto;
-      gap: 10px;
+      grid-template-columns: 64px minmax(0, 1fr) auto;
+      gap: 8px;
       align-items: stretch;
+      margin-top: auto;
     }
-    button {
-      border: 0;
-      border-radius: 16px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .mic-btn {
-      background: var(--accent);
-      color: #052e16;
-      font-size: 26px;
-      min-height: 64px;
-    }
+    button { border: 0; border-radius: 14px; font-weight: 700; cursor: pointer; }
+    .mic-btn { background: var(--accent); color: #052e16; font-size: 24px; min-height: 56px; }
     .mic-btn.recording { background: #ef4444; color: #fff; }
     input {
       width: 100%;
+      min-width: 0;
       background: var(--card);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px;
-      font-size: 16px;
-    }
-    .send-btn {
-      background: #2563eb;
-      color: #fff;
-      padding: 0 18px;
+      border-radius: 14px;
+      padding: 12px;
       font-size: 15px;
     }
+    .send-btn { background: #2563eb; color: #fff; padding: 0 16px; font-size: 14px; }
     .sync-btn {
       background: transparent;
       color: var(--muted);
@@ -134,7 +141,7 @@
     <div class="card">
       <div class="label">Total Geral (Mês)</div>
       <div id="totalVal" class="value">R$ 0,00</div>
-      <div class="sub">Casa + Extras (incl. 1/10 Drone)</div>
+      <div class="sub">Casa + Extras (1/10 Drone)</div>
     </div>
     <div class="card">
       <div class="label">Casa (Rotina)</div>
@@ -157,16 +164,15 @@
 
   <form id="form" class="composer">
     <button id="micBtn" class="mic-btn" type="button" title="Falar gasto">🎤</button>
-    <input id="textInput" type="text" placeholder="Ex.: 45 no débito mercado ou 120 pix natal" autocomplete="off" />
+    <input id="textInput" type="text" placeholder="Ex.: 45 débito mercado" autocomplete="off" />
     <button class="send-btn" type="submit">Lançar</button>
   </form>
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxa1ZbgWuJazl5nAtqXvOyXhNXLmrmyM0O3c0uxebHSgUQCr4ffgVd9pjjpDtd699zt/exec';
-    const STORAGE_ITEMS = 'gastos_cache_items_v1';
-    const STORAGE_QUEUE = 'gastos_offline_queue_v1';
+    const STORAGE_ITEMS = 'gastos_cache_items_v2';
+    const STORAGE_QUEUE = 'gastos_offline_queue_v2';
     const DRONE_PARCELA_MENSAL = 4019;
-
     const EXTRA_KEYWORDS = ['natal', 'presente', 'amigo secreto', 'amigo oculto', 'passaporte', 'doacao', 'doação', 'velorio', 'velório', 'mochila', 'drone'];
 
     const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -174,6 +180,23 @@
     const setItems = (arr) => localStorage.setItem(STORAGE_ITEMS, JSON.stringify(arr));
     const getQueue = () => JSON.parse(localStorage.getItem(STORAGE_QUEUE) || '[]');
     const setQueue = (arr) => localStorage.setItem(STORAGE_QUEUE, JSON.stringify(arr));
+
+    function parseNumberBR(val) {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+      const clean = String(val || '').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+      const n = parseFloat(clean);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function extractDay(dateVal) {
+      const s = String(dateVal || '').trim();
+      let m = s.match(/^(\d{1,2})[\/\-]\d{1,2}[\/\-]\d{2,4}/);
+      if (m) return parseInt(m[1], 10);
+      m = s.match(/^\d{4}-\d{2}-(\d{2})/);
+      if (m) return parseInt(m[1], 10);
+      const d = new Date(s);
+      return Number.isNaN(d.getTime()) ? null : d.getDate();
+    }
 
     function classifyItem(item) {
       const txt = `${item.produto || ''} ${item.categoria || ''}`.toLowerCase();
@@ -225,15 +248,12 @@
       const byDay = Array(31).fill(0);
 
       for (const it of all) {
-        const val = Number(it.valorMensal ?? it.valorTotal ?? 0);
+        const val = parseNumberBR(it.valorMensal ?? it.valorTotal ?? 0);
         if (classifyItem(it) === 'extra') extra += val;
         else casa += val;
 
-        const m = String(it.data || '').match(/^(\d{1,2})\//);
-        if (m) {
-          const day = Math.min(31, Math.max(1, parseInt(m[1], 10)));
-          byDay[day - 1] += val;
-        }
+        const day = extractDay(it.data);
+        if (day && day >= 1 && day <= 31) byDay[day - 1] += val;
       }
 
       document.getElementById('casaVal').textContent = fmtBRL(casa);
@@ -252,28 +272,29 @@
     function drawChart(byDay) {
       const canvas = document.getElementById('dailyChart');
       const ctx = canvas.getContext('2d');
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(240, rect.width || canvas.parentElement.clientWidth - 24);
+      const h = Math.max(120, rect.height || 175);
       const dpr = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
       canvas.width = w * dpr;
       canvas.height = h * dpr;
-      ctx.scale(dpr, dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
       const max = Math.max(...byDay, 1);
       const gap = 3;
-      const barW = Math.max(4, (w - gap * (byDay.length - 1)) / byDay.length);
+      const barW = Math.max(3, (w - gap * (byDay.length - 1)) / byDay.length);
 
       byDay.forEach((v, i) => {
-        const bh = (v / max) * (h - 22);
+        const bh = v > 0 ? Math.max(6, (v / max) * (h - 28)) : 2;
         const x = i * (barW + gap);
-        const y = h - 16 - bh;
+        const y = h - 20 - bh;
         ctx.fillStyle = v > 0 ? '#38bdf8' : '#1e293b';
-        ctx.fillRect(x, y, barW, Math.max(2, bh));
+        ctx.fillRect(x, y, barW, bh);
         if ((i + 1) % 5 === 0 || i === 0) {
           ctx.fillStyle = '#94a3b8';
           ctx.font = '10px system-ui';
-          ctx.fillText(String(i + 1), x, h - 3);
+          ctx.fillText(String(i + 1), x, h - 5);
         }
       });
     }
@@ -283,27 +304,30 @@
       try {
         const res = await fetch(API_URL, { cache: 'no-store' });
         const data = await res.json();
-        if (Array.isArray(data.items)) {
+        if (Array.isArray(data.items) && data.items.length > 0) {
           setItems(data.items);
           render();
         }
-      } catch (_) {}
+      } catch (err) {
+        document.getElementById('feedback').textContent = 'Não foi possível ler a planilha agora (usando cache local).';
+      }
     }
 
     async function syncQueue() {
       const queue = getQueue();
       if (!queue.length || !navigator.onLine) return;
       try {
-        const res = await fetch(API_URL, {
+        await fetch(API_URL, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items: queue })
         });
+        const count = queue.length;
         setQueue([]);
-        document.getElementById('feedback').textContent = `Sincronizado ${queue.length} lançamento(s) com o Google Sheets.`;
-        setTimeout(fetchRemote, 1200);
+        document.getElementById('feedback').textContent = `Sincronizado ${count} lançamento(s) com o Google Sheets.`;
         render();
+        setTimeout(fetchRemote, 1500);
       } catch (_) {
         document.getElementById('feedback').textContent = 'Falha ao sincronizar; itens mantidos na fila offline.';
       }
@@ -318,7 +342,7 @@
       render();
       document.getElementById('feedback').textContent = navigator.onLine
         ? `Registrado: ${item.produto} (${fmtBRL(item.valorTotal)} - ${item.pagamento}). Enviando...`
-        : `Offline: ${item.produto} (${fmtBRL(item.valorTotal)}) salvo na fila para enviar depois.`;
+        : `Offline: ${item.produto} (${fmtBRL(item.valorTotal)}) salvo na fila.`;
       syncQueue();
     }
 
@@ -329,7 +353,10 @@
       input.value = '';
     });
 
-    document.getElementById('syncBtn').addEventListener('click', syncQueue);
+    document.getElementById('syncBtn').addEventListener('click', () => {
+      syncQueue();
+      fetchRemote();
+    });
     window.addEventListener('online', () => { render(); syncQueue(); });
     window.addEventListener('offline', render);
     window.addEventListener('resize', render);
@@ -351,7 +378,7 @@
       rec.onend = () => micBtn.classList.remove('recording');
     } else {
       micBtn.addEventListener('click', () => {
-        document.getElementById('feedback').textContent = 'Reconhecimento de voz não suportado neste navegador; use o campo de texto.';
+        document.getElementById('feedback').textContent = 'Voz não suportada neste navegador; use o campo de texto.';
       });
     }
 
