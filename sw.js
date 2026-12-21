@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gastos-widget-v1';
+const CACHE_NAME = 'gastos-widget-v4';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
